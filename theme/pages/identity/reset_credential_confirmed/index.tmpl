@@ -10,15 +10,20 @@
 
   <div class="card">
     <div class="content" id="main-content">
-      <h1>{{ T "identity.reset_credentials_confirmed.success" }}!</h1>
+      <div class="setup-credential-header-container">
+        <h1>{{ T "identity.reset_credentials_confirmed.success" }}!</h1>
+        {{ if .Data.Is2FAStep }}
+          <img src="{{ .Config.Assets }}/static/images/2fa-icon.svg" alt="second factor step" class="icon-2fa"/>
+        {{ end }}
+      </div>
 
       {{ if .Data.ShowAddress }}{{ template "identifier_display" .Data }}{{ end }}
 
-      <div class="header-info">{{ T "identity.reset_credentials_confirmed.info" }} {{ if eq .Data.CredentialType "webauthn"}}{{ T "identity.reset_credentials_confirmed.passkey" }}{{ else if eq .Data.CredentialType "totp" }}{{ T "identity.reset_credentials_confirmed.authenticator_app" }}{{ else }}{{ .Data.CredentialType }}{{ end }}.</div>
+      <div class="header-info">{{ T "identity.reset_credentials_confirmed.info" }} {{ if eq .Data.CredentialType "webauthn"}}{{ T "identity.reset_credentials_confirmed.passkey" }}{{ else if eq .Data.CredentialType "totp" }}{{ T "identity.reset_credentials_confirmed.authenticator_app" }}{{ else }}{{ .Data.CredentialType }}{{ end }}.{{ if .Data.Is2FAStep }} {{ T "identity.reset_credentials_confirmed.second_factor_next" }}{{ end }}</div>
 
       {{ if .Data.LoginPath}}
         <a href="{{ .Data.LoginPath }}">
-          <button class="submit-button" id="sign-in">{{ T "identity.reset_credentials_confirmed.sign_in" }}</button>
+          <button class="submit-button" id="sign-in">{{ if .Data.Is2FAStep }}{{ T "identity.reset_credentials_confirmed.continue" }}{{ else }}{{ T "identity.reset_credentials_confirmed.sign_in" }}{{ end }}</button>
         </a>
       {{ end }}
     </div>
