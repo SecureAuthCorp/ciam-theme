@@ -161,7 +161,7 @@
         {{ if $.Data.AuthenticationMechanismsAvailability.push }}
           {{ if ne $.Data.HiddenCard "push" }}
               {{ $badge := $.Data.Badge "push" }}
-              <button {{ template "authn_card_attrs" $badge }} type="submit" name="action" value="{{ if or $.Data.IsForceAuthMode $.Data.Is2FAStep (not (eq $.Data.Identifier ""))}}send_push{{ else }}change_to_push{{ end }}" id="login-option-push">
+              <button {{ template "authn_card_attrs" $badge }} type="submit" name="action" value="{{ if and (or $.Data.IsForceAuthMode $.Data.Is2FAStep (not (eq $.Data.Identifier ""))) (not $.Data.RequireUserInteractionBeforeDeviceChallenge) }}send_push{{ else }}change_to_push{{ end }}" id="login-option-push">
                 <div>
                   <span class="href-card-avatar href-card-avatar-with-img small-icon">
                     <img src="{{ $.Config.Assets }}/static/images/push-icon.svg" alt="push method image" />
@@ -178,7 +178,7 @@
         {{ if $.Data.AuthenticationMechanismsAvailability.symbol }}
           {{ if ne $.Data.HiddenCard "symbol" }}
               {{ $badge := $.Data.Badge "symbol" }}
-              <button {{ template "authn_card_attrs" $badge }} type="submit" name="action" value="{{ if or $.Data.IsForceAuthMode $.Data.Is2FAStep (not (eq $.Data.Identifier ""))}}send_symbol{{ else }}change_to_symbol{{ end }}" id="login-option-symbol">
+              <button {{ template "authn_card_attrs" $badge }} type="submit" name="action" value="{{ if and (or $.Data.IsForceAuthMode $.Data.Is2FAStep (not (eq $.Data.Identifier ""))) (not $.Data.RequireUserInteractionBeforeDeviceChallenge) }}send_symbol{{ else }}change_to_symbol{{ end }}" id="login-option-symbol">
                 <div>
                   <span class="href-card-avatar href-card-avatar-with-img small-icon">
                     <img src="{{ $.Config.Assets }}/static/images/symbol-icon.svg" alt="symbol method image" />
