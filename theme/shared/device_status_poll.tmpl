@@ -5,6 +5,7 @@
       var UNTIL = "{{ .Until }}";
       var LOGIN_ID = "{{ .LoginID }}";
       var LOGIN_STATE = "{{ .LoginState }}";
+      var PAIRING_REFERENCE = "{{ .PairingReference }}";
       var INTERVAL_MS = 15000;
       var STREAM_GRACE_MS = 5000;
       var POLL_TIMEOUT_MS = 10000;
@@ -48,6 +49,10 @@
         if (LOGIN_ID && LOGIN_STATE) {
           params.set("login_id", LOGIN_ID);
           params.set("login_state", LOGIN_STATE);
+        }
+
+        if (PAIRING_REFERENCE) {
+          params.set("pairing_reference", PAIRING_REFERENCE);
         }
 
         var query = params.toString();
