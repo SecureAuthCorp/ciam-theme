@@ -96,7 +96,7 @@
       {{ end }}
 
       <div class="form-field-checkbox">
-        <input type="checkbox" id="debug-input" name="debug" value="true" {{ if .Data.Debug }} checked {{ end }}> {{ T "authorization.demo.demo-login.debug" }}
+        <input type="checkbox" id="debug-input" name="debug" value="true" aria-labelledby="debug-input-label" {{ if .Data.Debug }} checked {{ end }}> <span id="debug-input-label">{{ T "authorization.demo.demo-login.debug" }}</span>
       </div>
     </div>
   </form>
