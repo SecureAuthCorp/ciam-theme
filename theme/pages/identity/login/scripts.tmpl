@@ -256,6 +256,8 @@
     webAuthnError.value = '';
 
     var isCredentialError = false;
+    var rpId;
+    var credentialId;
 
     fetch(window.location.pathname + "/usernameless-webauthn/options?" + new URLSearchParams(params), {
       method: "POST",
@@ -269,6 +271,7 @@
       return response.json();
     })
     .then((credentialRequestOptions) => {
+      rpId = credentialRequestOptions.publicKey.rpId || window.location.hostname;
       credentialRequestOptions.publicKey.challenge = bufferDecode(credentialRequestOptions.publicKey.challenge);
       if (credentialRequestOptions.publicKey.allowCredentials) {
         credentialRequestOptions.publicKey.allowCredentials.forEach(function (listItem) {
@@ -286,6 +289,7 @@
       let rawId = assertion.rawId;
       let sig = assertion.response.signature;
       let userHandle = assertion.response.userHandle;
+      credentialId = assertion.id;
 
       return fetch(window.location.pathname + "/usernameless-webauthn/finish?" + new URLSearchParams(params), {
         method: "POST",
@@ -301,6 +305,13 @@
           },
         }),
       });
+    })
+    .then((response) => {
+      // During a mixed-version rollout utils.js can come from an older pod that has no passkey signal helpers.
+      if (typeof signalAcceptedPasskeys !== "function" || typeof signalUnknownPasskey !== "function") {
+        return;
+      }
+      return response.ok ? signalAcceptedPasskeys(response, rpId) : signalUnknownPasskey(response, rpId, credentialId);
     })
     .catch((error) => {
       webAuthnError.value = String(error);

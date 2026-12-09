@@ -4,6 +4,7 @@
 
     var otpLength = {{ .Data.OtpLength }};
     var totpLength = {{ .Data.TotpLength }};
+    var passkeyNotCreated = {{ T "identity.set_web_authn.passkey_not_created" }};
 
     window.addEventListener("pageshow", () => {
       document.querySelector("#reset-form").reset();
@@ -30,10 +31,16 @@
     }
 
     function initWebAuthn () {
-      document.querySelector("#reset-form").addEventListener("submit", event => {
-        event.preventDefault();
-        registerUser();
-      });
+      var form = document.querySelector("#reset-form");
+      // During a mixed-version rollout utils.js can come from an older pod, whose installSubmitGuard ignores the ceremony.
+      if (typeof settleWebAuthnCeremony !== "function") {
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          registerUser().then(submit => submit && form.submit());
+        });
+        return;
+      }
+      installSubmitGuard(form, registerUser);
     }
 
     function bufferEncode(value) {
@@ -61,9 +68,7 @@
         params.login_state = login_state;
       }
 
-      webauthnError.value = '';
-
-      fetch(window.location.pathname + "/webauthn/begin?" + new URLSearchParams(params), {
+      var ceremony = fetch(window.location.pathname + "/webauthn/begin?" + new URLSearchParams(params), {
         method: "POST",
         body: JSON.stringify({
           identifier: identifier,
@@ -96,17 +101,17 @@
             },
           }),
         });
-      })
-      .catch((error) => {
-        webauthnError.value = error;
-      })
-      .finally(() => {
-        if (webauthnError.value.startsWith("NotAllowedError:") || webauthnError.value.startsWith("AbortError:")) {
-          webauthnError.value = '';
-        } else {
-          document.querySelector("#reset-form").submit();
-        }
       });
+
+      if (typeof settleWebAuthnCeremony !== "function") {
+        return ceremony.then(() => true, (error) => {
+          var cancelled = error && (error.name === "NotAllowedError" || error.name === "AbortError");
+          webauthnError.value = cancelled ? "" : String(error);
+          return !cancelled;
+        });
+      }
+
+      return settleWebAuthnCeremony(ceremony, webauthnError, document.querySelector("#webauthn-error"), passkeyNotCreated);
     }
 
   </script>
