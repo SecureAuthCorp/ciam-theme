@@ -1,4 +1,5 @@
 {{ define "identity_activate_scripts" }}
+{{ template "passkey_creation_script" dict "Nonce" .Config.Nonce }}
 
 <script nonce="{{.Config.Nonce}}">
 
@@ -7,6 +8,8 @@
   var totpLength = {{ .Data.TotpLength }};
   var codeNotExists = {{ eq .Data.Code "" }};
   var requireInteraction = {{ .Data.RequireUserInteractionBeforePrompt }};
+  var passkeyNotCreated = {{ T "identity.set_web_authn.passkey_not_created" }};
+  var passkeyAlreadyRegistered = {{ T "identity.webauthn.passkey_already_registered" }};
 
   document.addEventListener("DOMContentLoaded", function() {
     if (!codeNotExists) {
@@ -47,85 +50,58 @@
       }
 
       e.preventDefault();
-      registerUser();
+      registerPasskey("webauthn");
     });
     if (!requireInteraction) {
-      registerUser();
+      registerPasskey("webauthn");
     }
   }
 
-  function bufferEncode(value) {
-      return btoa(String.fromCharCode.apply(null, new Uint8Array(value)))
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=/g, "");
+  function registerPasskey(path) {
+    var form = document.querySelector("#sign-up-form");
+    var webAuthnError = document.querySelector("#hidden-text-field-webauthn-error");
+    var code = (new URL(document.location)).searchParams.get("code");
+    var login_id = (new URL(document.location)).searchParams.get("login_id");
+    var login_state = (new URL(document.location)).searchParams.get("login_state");
+    var params = { code: code };
+    if (login_id !== null) {
+        params.login_id = login_id;
+    }
+    if (login_state !== null) {
+        params.login_state = login_state;
     }
 
-    function bufferDecode(value) {
-      return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-    }
-
-    function registerUser() {
-      var webAuthnError = document.querySelector("#hidden-text-field-webauthn-error");
-      var code = (new URL(document.location)).searchParams.get("code");
-      var login_id = (new URL(document.location)).searchParams.get("login_id");
-      var login_state = (new URL(document.location)).searchParams.get("login_state");
-      var identifier = "new"
-      var params = { code: code };
-      if (login_id !== null) {
-          params.login_id = login_id;
-      }
-      if (login_state !== null) {
-          params.login_state = login_state;
-      }
-
-      webAuthnError.value = '';
-
-      fetch(window.location.pathname + "/webauthn/begin?" + new URLSearchParams(params))
-      .then(function (response) {
-        if (!response.ok) {
-          return response.json().then(function (body) {
-            throw new Error(body.error || "Server error: " + response.status);
-          });
-        }
-        return response.json();
-      })
-      .then((credentialCreationOptions) => {
-        credentialCreationOptions.publicKey.challenge = bufferDecode(credentialCreationOptions.publicKey.challenge);
-        credentialCreationOptions.publicKey.user.id = bufferDecode(credentialCreationOptions.publicKey.user.id);
-        return navigator.credentials.create({
-          publicKey: credentialCreationOptions.publicKey,
+    var ceremony = fetch(window.location.pathname + "/" + path + "/begin?" + new URLSearchParams(params))
+    .then(function (response) {
+      if (!response.ok) {
+        return response.json().then(function (body) {
+          throw new Error(body.error || "Server error: " + response.status);
         });
-      })
-      .then((credential) => {
-        var attestationObject = credential.response.attestationObject;
-        var clientDataJSON = credential.response.clientDataJSON;
-        var rawId = credential.rawId;
-
-        return fetch(window.location.pathname + "/webauthn/finish?" + new URLSearchParams(params), {
-          method: "POST",
-          body: JSON.stringify({
-            id: credential.id,
-            rawId: bufferEncode(rawId),
-            type: credential.type,
-            response: {
-              attestationObject: bufferEncode(attestationObject),
-              clientDataJSON: bufferEncode(clientDataJSON),
-            },
-          }),
-        });
-      })
-      .catch((error) => {
-        webAuthnError.value = String(error)
-      })
-      .finally(() => {
-          if (webAuthnError.value.startsWith("NotAllowedError:") || webAuthnError.value.startsWith("AbortError:")) {
-              webAuthnError.value = '';
-          } else {
-              document.querySelector('#sign-up-form').submit();
-          }
+      }
+      return response.json();
+    })
+    .then((credentialCreationOptions) => {
+      return navigator.credentials.create({
+        publicKey: decodePasskeyCreationOptions(credentialCreationOptions.publicKey),
       });
-    }
+    })
+    .then((credential) => {
+      return fetch(window.location.pathname + "/" + path + "/finish?" + new URLSearchParams(params), {
+        method: "POST",
+        body: passkeyAttestationBody(credential),
+      });
+    });
+
+    settlePasskeyCeremony(
+      ceremony,
+      webAuthnError,
+      document.querySelector("#webauthn-error"),
+      passkeyNotCreated,
+      passkeyAlreadyRegistered
+    ).then(function (submit) {
+      if (submit) form.submit();
+    });
+  }
 
     function initUsernamelessWebAuthn() {
       var form = document.querySelector("#sign-up-form");
@@ -136,73 +112,11 @@
         }
 
         e.preventDefault();
-        registerUsernamelessUser();
+        registerPasskey("usernameless-webauthn");
       });
       if (!requireInteraction) {
-        registerUsernamelessUser();
+        registerPasskey("usernameless-webauthn");
       }
-    }
-
-    function registerUsernamelessUser() {
-      var webAuthnError = document.querySelector("#hidden-text-field-webauthn-error");
-      var code = (new URL(document.location)).searchParams.get("code");
-      var login_id = (new URL(document.location)).searchParams.get("login_id");
-      var login_state = (new URL(document.location)).searchParams.get("login_state");
-      var identifier = "new"
-      var params = { code: code };
-      if (login_id !== null) {
-          params.login_id = login_id;
-      }
-      if (login_state !== null) {
-          params.login_state = login_state;
-      }
-
-      webAuthnError.value = '';
-
-      fetch(window.location.pathname + "/usernameless-webauthn/begin?" + new URLSearchParams(params))
-      .then(function (response) {
-        if (!response.ok) {
-          return response.json().then(function (body) {
-            throw new Error(body.error || "Server error: " + response.status);
-          });
-        }
-        return response.json();
-      })
-      .then((credentialCreationOptions) => {
-        credentialCreationOptions.publicKey.challenge = bufferDecode(credentialCreationOptions.publicKey.challenge);
-        credentialCreationOptions.publicKey.user.id = bufferDecode(credentialCreationOptions.publicKey.user.id);
-        return navigator.credentials.create({
-          publicKey: credentialCreationOptions.publicKey,
-        });
-      })
-      .then((credential) => {
-        var attestationObject = credential.response.attestationObject;
-        var clientDataJSON = credential.response.clientDataJSON;
-        var rawId = credential.rawId;
-
-        return fetch(window.location.pathname + "/usernameless-webauthn/finish?" + new URLSearchParams(params), {
-          method: "POST",
-          body: JSON.stringify({
-            id: credential.id,
-            rawId: bufferEncode(rawId),
-            type: credential.type,
-            response: {
-              attestationObject: bufferEncode(attestationObject),
-              clientDataJSON: bufferEncode(clientDataJSON),
-            },
-          }),
-        });
-      })
-      .catch((error) => {
-        webAuthnError.value = String(error)
-      })
-      .finally(() => {
-          if (webAuthnError.value.startsWith("NotAllowedError:") || webAuthnError.value.startsWith("AbortError:")) {
-              webAuthnError.value = '';
-          } else {
-              document.querySelector('#sign-up-form').submit();
-          }
-      });
     }
 
 </script>

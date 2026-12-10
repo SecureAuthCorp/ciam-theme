@@ -47,6 +47,15 @@
         {{ end }}
         <div id="webauthn-error" class="alert-danger" hidden></div>
 
+        <div class="form-field extra-top-margin">
+          <label for="remove-other-passkeys">
+            <div class="form-field-checkbox">
+              <input type="checkbox" id="remove-other-passkeys" name="remove_other_passkeys">
+              {{ T "identity.set_web_authn.remove_other_passkeys" }}
+            </div>
+          </label>
+        </div>
+
         <div class="buttons-container-full-width flex-row-reverse no-margin-bottom extra-top-margin">
           <button class="submit-button" type="submit" id="reset-button">
             <span>{{ T "identity.set_web_authn.continue" }}</span>

@@ -1,10 +1,14 @@
 {{ define "identity_reset_passkey_scripts" }}
+  {{ template "passkey_creation_script" dict "Nonce" .Config.Nonce }}
 
   <script nonce="{{.Config.Nonce}}">
 
     var otpLength = {{ .Data.OtpLength }};
     var totpLength = {{ .Data.TotpLength }};
     var passkeyNotCreated = {{ T "identity.set_web_authn.passkey_not_created" }};
+    var codeInvalid = {{ T "identity.set_web_authn.code_invalid" }};
+    var tooManyAttempts = {{ T "identity.set_web_authn.too_many_attempts" }};
+    var linkCode = {{ .Data.Code }};
 
     window.addEventListener("pageshow", () => {
       document.querySelector("#reset-form").reset();
@@ -43,23 +47,19 @@
       installSubmitGuard(form, registerUser);
     }
 
-    function bufferEncode(value) {
-      return btoa(String.fromCharCode.apply(null, new Uint8Array(value)))
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=/g, "");
-    }
-
-    function bufferDecode(value) {
-      return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-    }
-
     function registerUser() {
       var webauthnError = document.querySelector("#hidden-text-field-webauthn-error");
       var server_id = (new URL(document.location)).searchParams.get("server_id");
       var login_id = (new URL(document.location)).searchParams.get("login_id");
       var login_state = (new URL(document.location)).searchParams.get("login_state");
       var identifier = document.querySelector("#text-field-identifier-input").value;
+      var otpInput = document.getElementById("otp-input");
+      var beginBody = { identifier: identifier };
+      if (linkCode) {
+        beginBody.code = linkCode;
+      } else if (otpInput) {
+        beginBody.otp = otpInput.value;
+      }
       var params = { server_id: server_id };
       if (login_id !== null) {
         params.login_id = login_id;
@@ -70,48 +70,24 @@
 
       var ceremony = fetch(window.location.pathname + "/webauthn/begin?" + new URLSearchParams(params), {
         method: "POST",
-        body: JSON.stringify({
-          identifier: identifier,
-        }),
+        body: JSON.stringify(beginBody),
       })
       .then(function (response) {
-        return response.json();
+        return readPasskeyBeginResponse(response, codeInvalid, tooManyAttempts);
       })
       .then((credentialCreationOptions) => {
-        credentialCreationOptions.publicKey.challenge = bufferDecode(credentialCreationOptions.publicKey.challenge);
-        credentialCreationOptions.publicKey.user.id = bufferDecode(credentialCreationOptions.publicKey.user.id);
         return navigator.credentials.create({
-          publicKey: credentialCreationOptions.publicKey,
+          publicKey: decodePasskeyCreationOptions(credentialCreationOptions.publicKey),
         });
       })
       .then((credential) => {
-        var attestationObject = credential.response.attestationObject;
-        var clientDataJSON = credential.response.clientDataJSON;
-        var rawId = credential.rawId;
-
         return fetch(window.location.pathname + "/webauthn/finish?" + new URLSearchParams(params), {
           method: "POST",
-          body: JSON.stringify({
-            id: credential.id,
-            rawId: bufferEncode(rawId),
-            type: credential.type,
-            response: {
-              attestationObject: bufferEncode(attestationObject),
-              clientDataJSON: bufferEncode(clientDataJSON),
-            },
-          }),
+          body: passkeyAttestationBody(credential),
         });
       });
 
-      if (typeof settleWebAuthnCeremony !== "function") {
-        return ceremony.then(() => true, (error) => {
-          var cancelled = error && (error.name === "NotAllowedError" || error.name === "AbortError");
-          webauthnError.value = cancelled ? "" : String(error);
-          return !cancelled;
-        });
-      }
-
-      return settleWebAuthnCeremony(ceremony, webauthnError, document.querySelector("#webauthn-error"), passkeyNotCreated);
+      return settlePasskeyCeremony(ceremony, webauthnError, document.querySelector("#webauthn-error"), passkeyNotCreated);
     }
 
   </script>

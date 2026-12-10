@@ -1,0 +1,92 @@
+{{ define "passkey_creation_script" }}
+  <script nonce="{{ .Nonce }}">
+    // Rendered with the page rather than served in utils.js, which can come from the previous release during a rollout.
+    function _base64UrlToBytes(value) {
+      return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), function (c) {
+        return c.charCodeAt(0);
+      });
+    }
+
+    function _bytesToBase64Url(value) {
+      return btoa(String.fromCharCode.apply(null, new Uint8Array(value)))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=/g, "");
+    }
+
+    function decodePasskeyCreationOptions(publicKey) {
+      publicKey.challenge = _base64UrlToBytes(publicKey.challenge);
+      publicKey.user.id = _base64UrlToBytes(publicKey.user.id);
+      (publicKey.excludeCredentials || []).forEach(function (credential) {
+        credential.id = _base64UrlToBytes(credential.id);
+      });
+      return publicKey;
+    }
+
+    function passkeyAttestationBody(credential) {
+      var response = credential.response;
+      return JSON.stringify({
+        id: credential.id,
+        rawId: _bytesToBase64Url(credential.rawId),
+        type: credential.type,
+        response: {
+          attestationObject: _bytesToBase64Url(response.attestationObject),
+          clientDataJSON: _bytesToBase64Url(response.clientDataJSON),
+          transports: typeof response.getTransports === "function" ? response.getTransports() : [],
+        },
+      });
+    }
+
+    // Rejects with a PasskeyBeginRejected error when begin refused the code, so the page stays put
+    // without calling create(); any other answer goes on to the caller as before.
+    function readPasskeyBeginResponse(response, codeInvalidMessage, tooManyAttemptsMessage) {
+      return response.json().then(function (body) {
+        var error = body && body.error;
+        var message = "";
+        if (response.status === 400 && error === "invalid_code") message = codeInvalidMessage;
+        if (response.status === 401 && error === "Too many attempts") message = tooManyAttemptsMessage;
+        if (message) {
+          var rejected = new Error(message);
+          rejected.name = "PasskeyBeginRejected";
+          throw rejected;
+        }
+        return body;
+      });
+    }
+
+    // Settles here what utils.js from the previous release cannot: it may have no settleWebAuthnCeremony,
+    // or one that posts a rejected begin into a form whose POST then fails on the missing WebAuthn session.
+    function settlePasskeyCeremony(ceremony, errorField, errorMessage, cancelledMessage, alreadyRegisteredMessage) {
+      errorField.value = "";
+      if (errorMessage) errorMessage.hidden = true;
+
+      function settle() {
+        if (typeof settleWebAuthnCeremony === "function") {
+          return settleWebAuthnCeremony(ceremony, errorField, errorMessage, cancelledMessage, alreadyRegisteredMessage);
+        }
+        return ceremony.then(function () {
+          return true;
+        }, function (error) {
+          var cancelled = error && (error.name === "NotAllowedError" || error.name === "AbortError");
+          errorField.value = cancelled ? "" : String(error);
+          return !cancelled;
+        });
+      }
+
+      return ceremony.then(settle, function (error) {
+        if (error && error.name === "PasskeyBeginRejected") {
+          if (!errorMessage) {
+            errorMessage = document.createElement("div");
+            errorMessage.id = "webauthn-error";
+            errorMessage.className = "alert-danger";
+            errorField.form.prepend(errorMessage);
+          }
+          errorMessage.textContent = error.message;
+          errorMessage.hidden = false;
+          return false;
+        }
+        return settle();
+      });
+    }
+  </script>
+{{ end }}
