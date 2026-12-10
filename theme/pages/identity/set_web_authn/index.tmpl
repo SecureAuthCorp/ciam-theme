@@ -45,7 +45,7 @@
         {{ range .Data.FormError.Errors }}
           {{ template "error_message" . }}
         {{ end }}
-        <div id="webauthn-error" class="alert-danger" hidden></div>
+        <div id="webauthn-error" class="alert-danger" role="alert" hidden></div>
 
         <div class="form-field extra-top-margin">
           <label for="remove-other-passkeys">

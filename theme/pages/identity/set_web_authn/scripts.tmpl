@@ -73,8 +73,8 @@
         body: JSON.stringify(beginBody),
       })
       .then(function (response) {
-        return readPasskeyBeginResponse(response, codeInvalid, tooManyAttempts);
-      })
+        return readPasskeyBeginResponse(response, codeInvalid, tooManyAttempts, passkeyNotCreated);
+      }, passkeyBeginUnreachable(passkeyNotCreated))
       .then((credentialCreationOptions) => {
         return navigator.credentials.create({
           publicKey: decodePasskeyCreationOptions(credentialCreationOptions.publicKey),

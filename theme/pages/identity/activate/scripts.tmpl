@@ -42,23 +42,27 @@
   }
 
   function initWebAuthn() {
+    installPasskeyRegistration("webauthn");
+  }
+
+  function initUsernamelessWebAuthn() {
+    installPasskeyRegistration("usernameless-webauthn");
+  }
+
+  function installPasskeyRegistration(path) {
     var form = document.querySelector("#sign-up-form");
 
-    form.addEventListener("submit", e => {
-      if (e.submitter.id !== "sign-up-button") {
-        return;
-      }
-
-      e.preventDefault();
-      registerPasskey("webauthn");
+    installPasskeySubmit(form, function () {
+      return registerPasskey(path);
+    }, function (submitter) {
+      return submitter && submitter.id === "sign-up-button";
     });
     if (!requireInteraction) {
-      registerPasskey("webauthn");
+      startPasskeySubmit(form, document.getElementById("sign-up-button"));
     }
   }
 
   function registerPasskey(path) {
-    var form = document.querySelector("#sign-up-form");
     var webAuthnError = document.querySelector("#hidden-text-field-webauthn-error");
     var code = (new URL(document.location)).searchParams.get("code");
     var login_id = (new URL(document.location)).searchParams.get("login_id");
@@ -73,13 +77,8 @@
 
     var ceremony = fetch(window.location.pathname + "/" + path + "/begin?" + new URLSearchParams(params))
     .then(function (response) {
-      if (!response.ok) {
-        return response.json().then(function (body) {
-          throw new Error(body.error || "Server error: " + response.status);
-        });
-      }
-      return response.json();
-    })
+      return readPasskeyBeginResponse(response, "", "", passkeyNotCreated);
+    }, passkeyBeginUnreachable(passkeyNotCreated))
     .then((credentialCreationOptions) => {
       return navigator.credentials.create({
         publicKey: decodePasskeyCreationOptions(credentialCreationOptions.publicKey),
@@ -92,32 +91,14 @@
       });
     });
 
-    settlePasskeyCeremony(
+    return settlePasskeyCeremony(
       ceremony,
       webAuthnError,
       document.querySelector("#webauthn-error"),
       passkeyNotCreated,
       passkeyAlreadyRegistered
-    ).then(function (submit) {
-      if (submit) form.submit();
-    });
+    );
   }
-
-    function initUsernamelessWebAuthn() {
-      var form = document.querySelector("#sign-up-form");
-
-      form.addEventListener("submit", e => {
-        if (e.submitter.id !== "sign-up-button") {
-          return;
-        }
-
-        e.preventDefault();
-        registerPasskey("usernameless-webauthn");
-      });
-      if (!requireInteraction) {
-        registerPasskey("usernameless-webauthn");
-      }
-    }
 
 </script>
 

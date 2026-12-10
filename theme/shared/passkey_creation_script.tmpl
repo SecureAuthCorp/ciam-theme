@@ -37,56 +37,121 @@
       });
     }
 
-    // Rejects with a PasskeyBeginRejected error when begin refused the code, so the page stays put
-    // without calling create(); any other answer goes on to the caller as before.
-    function readPasskeyBeginResponse(response, codeInvalidMessage, tooManyAttemptsMessage) {
-      return response.json().then(function (body) {
-        var error = body && body.error;
-        var message = "";
-        if (response.status === 400 && error === "invalid_code") message = codeInvalidMessage;
-        if (response.status === 401 && error === "Too many attempts") message = tooManyAttemptsMessage;
-        if (message) {
-          var rejected = new Error(message);
-          rejected.name = "PasskeyBeginRejected";
-          throw rejected;
-        }
-        return body;
-      });
+    // utils.js holds these helpers. During a rollout the page can load the previous release's utils.js,
+    // which lacks them; assigned, not declared, so a declaration cannot replace the utils.js ones.
+    if (typeof readPasskeyBeginResponse !== "function") {
+      window.readPasskeyBeginResponse = function (response, codeInvalidMessage, tooManyAttemptsMessage, failedMessage) {
+        return response.json().catch(function (error) {
+          if (!failedMessage) throw error;
+          return null;
+        }).then(function (body) {
+          var error = body && body.error;
+          var message = "";
+          if (response.status === 400 && error === "invalid_code") message = codeInvalidMessage;
+          if (response.status === 401 && error === "Too many attempts") message = tooManyAttemptsMessage;
+          if (!message && failedMessage && (!response.ok || !body)) {
+            if (response.status >= 400 && response.status < 500 && error) throw new Error(error);
+            message = failedMessage;
+          }
+          if (message) {
+            var rejected = new Error(message);
+            rejected.name = "PasskeyBeginRejected";
+            throw rejected;
+          }
+          return body;
+        });
+      };
     }
 
-    // Settles here what utils.js from the previous release cannot: it may have no settleWebAuthnCeremony,
-    // or one that posts a rejected begin into a form whose POST then fails on the missing WebAuthn session.
-    function settlePasskeyCeremony(ceremony, errorField, errorMessage, cancelledMessage, alreadyRegisteredMessage) {
-      errorField.value = "";
-      if (errorMessage) errorMessage.hidden = true;
+    if (typeof passkeyBeginUnreachable !== "function") {
+      window.passkeyBeginUnreachable = function (failedMessage) {
+        return function () {
+          var rejected = new Error(failedMessage);
+          rejected.name = "PasskeyBeginRejected";
+          throw rejected;
+        };
+      };
+    }
 
-      function settle() {
-        if (typeof settleWebAuthnCeremony === "function") {
-          return settleWebAuthnCeremony(ceremony, errorField, errorMessage, cancelledMessage, alreadyRegisteredMessage);
-        }
-        return ceremony.then(function () {
-          return true;
-        }, function (error) {
-          var cancelled = error && (error.name === "NotAllowedError" || error.name === "AbortError");
-          errorField.value = cancelled ? "" : String(error);
-          return !cancelled;
-        });
-      }
+    if (typeof settlePasskeyCeremony !== "function") {
+      window.settlePasskeyCeremony = function (ceremony, errorField, errorMessage, cancelledMessage, alreadyRegisteredMessage) {
+        if (errorField) errorField.value = "";
+        if (errorMessage) errorMessage.hidden = true;
 
-      return ceremony.then(settle, function (error) {
-        if (error && error.name === "PasskeyBeginRejected") {
+        function stay(message) {
           if (!errorMessage) {
             errorMessage = document.createElement("div");
             errorMessage.id = "webauthn-error";
             errorMessage.className = "alert-danger";
-            errorField.form.prepend(errorMessage);
+            errorMessage.setAttribute("role", "alert");
+            (errorField ? errorField.form : document.querySelector("form") || document.body).prepend(errorMessage);
           }
-          errorMessage.textContent = error.message;
+          errorMessage.textContent = message;
           errorMessage.hidden = false;
           return false;
         }
-        return settle();
-      });
+
+        return ceremony.then(function (response) {
+          return response && response.ok === false ? stay(cancelledMessage) : true;
+        }, function (error) {
+          var name = error && error.name;
+          if (name === "PasskeyBeginRejected") return stay(error.message);
+          if (name === "NotAllowedError" || name === "AbortError") return stay(cancelledMessage);
+          if (name === "InvalidStateError" && alreadyRegisteredMessage) return stay(alreadyRegisteredMessage);
+          if (!errorField || error instanceof DOMException) return stay(cancelledMessage);
+          errorField.value = String(error);
+          return true;
+        });
+      };
+    }
+
+    var _passkeySubmitStarters = new WeakMap();
+
+    if (typeof installPasskeySubmit !== "function") {
+      window.installPasskeySubmit = function (form, ceremony, runsCeremony) {
+        var inFlight = false;
+        var run = 0;
+        form.dataset.submitGuard = "1";
+        function start() {
+          if (inFlight) return;
+          inFlight = true;
+          var current = ++run;
+          ceremony().then(function (submit) {
+            if (current !== run) {
+              inFlight = false;
+              return;
+            }
+            if (submit) {
+              setTimeout(function () {
+                if (current === run) form.submit();
+                else inFlight = false;
+              }, 0);
+              return;
+            }
+            inFlight = false;
+          }, function () {
+            inFlight = false;
+          });
+        }
+        _passkeySubmitStarters.set(form, start);
+        form.addEventListener("submit", function (e) {
+          if (!runsCeremony(e.submitter)) {
+            setTimeout(function () {
+              if (!e.defaultPrevented) run++;
+            }, 0);
+            return;
+          }
+          e.preventDefault();
+          start();
+        });
+      };
+    }
+
+    if (typeof startPasskeySubmit !== "function") {
+      window.startPasskeySubmit = function (form, button) {
+        var start = _passkeySubmitStarters.get(form);
+        if (button && start) start();
+      };
     }
   </script>
 {{ end }}

@@ -1,19 +1,11 @@
 {{ define "identity_register_scripts" }}
+  {{ template "passkey_creation_script" dict "Nonce" .Config.Nonce }}
 
   <script nonce="{{.Config.Nonce}}">
+    var passkeyNotCreated = {{ T "identity.set_web_authn.passkey_not_created" }};
+
     function removeInputArrayField (button) {
       button.parentElement.remove();
-    }
-
-    function bufferEncode(value) {
-      return btoa(String.fromCharCode.apply(null, new Uint8Array(value)))
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=/g, "");
-    }
-
-    function bufferDecode(value) {
-      return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
     }
 
     function registerUser() {
@@ -30,52 +22,33 @@
         params.login_state = login_state;
       }
 
-      webauthnError.value = '';
-
-      fetch(window.location.pathname + "/webauthn/begin?" + new URLSearchParams(params), {
+      var ceremony = fetch(window.location.pathname + "/webauthn/begin?" + new URLSearchParams(params), {
         method: "POST",
         body: JSON.stringify({
           identifier: identifier,
         }),
       })
       .then(function (response) {
-        return response.json();
-      })
+        return readPasskeyBeginResponse(response, "", "", passkeyNotCreated);
+      }, passkeyBeginUnreachable(passkeyNotCreated))
       .then((credentialCreationOptions) => {
-        credentialCreationOptions.publicKey.challenge = bufferDecode(credentialCreationOptions.publicKey.challenge);
-        credentialCreationOptions.publicKey.user.id = bufferDecode(credentialCreationOptions.publicKey.user.id);
         return navigator.credentials.create({
-          publicKey: credentialCreationOptions.publicKey,
+          publicKey: decodePasskeyCreationOptions(credentialCreationOptions.publicKey),
         });
       })
       .then((credential) => {
-        var attestationObject = credential.response.attestationObject;
-        var clientDataJSON = credential.response.clientDataJSON;
-        var rawId = credential.rawId;
-
         return fetch(window.location.pathname + "/webauthn/finish?" + new URLSearchParams(params), {
           method: "POST",
-          body: JSON.stringify({
-            id: credential.id,
-            rawId: bufferEncode(rawId),
-            type: credential.type,
-            response: {
-              attestationObject: bufferEncode(attestationObject),
-              clientDataJSON: bufferEncode(clientDataJSON),
-            },
-          }),
+          body: passkeyAttestationBody(credential),
         });
-      })
-      .catch((error) => {
-        webauthnError.value = String(error);
-      })
-      .finally(() => {
-        if (webauthnError.value.startsWith("NotAllowedError:") || webauthnError.value.startsWith("AbortError:")) {
-          webauthnError.value = '';
-        } else {
-          document.querySelector("#sign-up-form").submit();
-        }
       });
+
+      return settlePasskeyCeremony(
+        ceremony,
+        webauthnError,
+        document.querySelector("#webauthn-error"),
+        passkeyNotCreated
+      );
     }
 
     function initWebAuthn () {
@@ -117,11 +90,8 @@
           }
         }
 
-        form.addEventListener("submit", function (e) {
-          if (hiddenCheckboxInput.checked) {
-            e.preventDefault();
-            registerUser();
-          }
+        installPasskeySubmit(form, registerUser, function () {
+          return hiddenCheckboxInput.checked;
         });
       }
     }

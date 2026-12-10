@@ -3,12 +3,10 @@
 
   <script nonce="{{.Config.Nonce}}">
 
+    var passkeyNotCreated = {{ T "identity.set_web_authn.passkey_not_created" }};
     var passkeyAlreadyRegistered = {{ T "identity.webauthn.passkey_already_registered" }};
 
     function registerUser() {
-      var webauthnError = document.querySelector("#webauthn-error");
-      webauthnError.textContent = "";
-      webauthnError.hidden = true;
       var server_id = (new URL(document.location)).searchParams.get("server_id");
       var login_id = (new URL(document.location)).searchParams.get("login_id");
       var login_state = (new URL(document.location)).searchParams.get("login_state");
@@ -21,20 +19,15 @@
         params.login_state = login_state;
       }
 
-      fetch(window.location.pathname + "/webauthn/begin?" + new URLSearchParams(params), {
+      var ceremony = fetch(window.location.pathname + "/webauthn/begin?" + new URLSearchParams(params), {
         method: "POST",
         body: JSON.stringify({
           identifier: identifier,
         }),
       })
       .then(function (response) {
-        if (!response.ok) {
-          return response.json().then(function (body) {
-            throw new Error(body.error || "Server error: " + response.status);
-          });
-        }
-        return response.json();
-      })
+        return readPasskeyBeginResponse(response, "", "", passkeyNotCreated);
+      }, passkeyBeginUnreachable(passkeyNotCreated))
       .then((credentialCreationOptions) => {
         return navigator.credentials.create({
           publicKey: decodePasskeyCreationOptions(credentialCreationOptions.publicKey),
@@ -45,41 +38,35 @@
           method: "POST",
           body: passkeyAttestationBody(credential),
         });
-      })
-      .catch((error) => {
-        webauthnError.textContent = error && error.name === "InvalidStateError" ? passkeyAlreadyRegistered : error;
-        webauthnError.hidden = false;
-      })
-      .finally(() => {
-        if (webauthnError.textContent.startsWith("NotAllowedError:") || webauthnError.textContent.startsWith("AbortError:")) {
-          webauthnError.textContent = '';
-          webauthnError.hidden = true;
-        } else if (webauthnError.textContent === '') {
-          const form = document.querySelector("#sign-up-form");
+      });
 
+      return settlePasskeyCeremony(
+        ceremony,
+        null,
+        document.querySelector("#webauthn-error"),
+        passkeyNotCreated,
+        passkeyAlreadyRegistered
+      ).then(function (submit) {
+        if (submit) {
           const actionNode = document.createElement("input");
           actionNode.name = "action";
           actionNode.value = "submit";
           actionNode.hidden = true;
-
-          form.appendChild(actionNode);
-          form.submit();
+          document.querySelector("#sign-up-form").appendChild(actionNode);
         }
+        return submit;
       });
     }
 
     function initWebAuthn() {
       var requireInteraction = {{ .Data.RequireUserInteractionBeforePrompt }};
+      var form = document.querySelector("#sign-up-form");
 
-      document.querySelector("#sign-up-form").addEventListener("submit", event => {
-        const element = event.submitter;
-        if(element["value"] === "submit") {
-          event.preventDefault();
-          registerUser();
-        }
+      installPasskeySubmit(form, registerUser, function (submitter) {
+        return submitter && submitter.value === "submit";
       });
       if (!requireInteraction) {
-        registerUser();
+        startPasskeySubmit(form, document.getElementById("submit-next"));
       }
     }
 

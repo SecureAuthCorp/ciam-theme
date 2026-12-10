@@ -1,4 +1,5 @@
 {{ define "identity_login_scripts" }}
+{{ template "passkey_creation_script" dict "Nonce" .Config.Nonce }}
 
 <script nonce="{{.Config.Nonce}}">
 
@@ -6,26 +7,8 @@
   var totpLength = {{ .Data.TotpLength }};
   var identifier = "{{ .Data.Identifier }}";
   var isForceAuthMode = "{{.Data.IsForceAuthMode }}" === "true";
-
-  function showWebAuthnError(message) {
-    var form = document.querySelector('#sign-in-form');
-    if (!form) return;
-
-    var errorDiv = form.querySelector('.webauthn-error');
-    if (errorDiv) {
-      errorDiv.textContent = '';
-    } else {
-      errorDiv = document.createElement('div');
-      errorDiv.className = 'error-container webauthn-error';
-      form.insertBefore(errorDiv, form.firstChild);
-    }
-
-    var icon = document.createElement('i');
-    icon.className = 'material-icons';
-    icon.textContent = 'error_outline';
-    errorDiv.appendChild(icon);
-    errorDiv.appendChild(document.createTextNode(' ' + message));
-  }
+  var passkeySignInNotCompleted = {{ T "identity.webauthn.sign_in_not_completed" }};
+  var passkeySignInUnavailable = {{ T "identity.webauthn.sign_in_unavailable" }};
 
   document.addEventListener("DOMContentLoaded", onPageLoad);
 
@@ -117,13 +100,8 @@
     var userIdField = document.getElementById('user-id');
 
     if (view === "web_authn_view") {
-      form.addEventListener("submit", function (e) {
-        if (e.submitter.id !== "web-authn-sign-in-button") {
-          return;
-        }
-
-        e.preventDefault();
-        webAuthnLogin();
+      installPasskeySubmit(form, webAuthnLogin, function (submitter) {
+        return submitter && submitter.id === "web-authn-sign-in-button";
       });
 
       var identifier = usernameInput ? usernameInput.value : "";
@@ -131,26 +109,20 @@
       var hasError = document.querySelector('.error-container') !== null;
 
       if (!requireInteraction && !hasError && (identifier !== "" || user_id !== "")) {
-          webAuthnLogin();
+          startPasskeySubmit(form, document.getElementById("web-authn-sign-in-button"));
       }
     } else if (view === "usernameless_web_authn_view") {
-      form.addEventListener("submit", function (e) {
-        if (e.submitter.id !== "usernameless-web-authn-sign-in-button") {
-          return;
-        }
-
-        e.preventDefault();
-        usernamelessWebAuthnLogin();
+      installPasskeySubmit(form, usernamelessWebAuthnLogin, function (submitter) {
+        return submitter && submitter.id === "usernameless-web-authn-sign-in-button";
       });
 
       if (!requireInteraction && !document.querySelector('.error-container')) {
-        usernamelessWebAuthnLogin();
+        startPasskeySubmit(form, document.getElementById("usernameless-web-authn-sign-in-button"));
       }
     }
   }
 
   function webAuthnLogin() {
-    var webAuthnError = document.querySelector("#hidden-text-field-webauthn-error");
     var server_id = (new URL(document.location)).searchParams.get("server_id");
     var login_id = (new URL(document.location)).searchParams.get("login_id");
     var login_state = (new URL(document.location)).searchParams.get("login_state");
@@ -170,11 +142,7 @@
       params.login_state = login_state;
     }
 
-    webAuthnError.value = '';
-
-    var isCredentialError = false;
-
-    fetch(window.location.pathname + "/webauthn/options?" + new URLSearchParams(params), {
+    var ceremony = fetch(window.location.pathname + "/webauthn/options?" + new URLSearchParams(params), {
       method: "POST",
       body: JSON.stringify({
         identifier: identifier,
@@ -182,13 +150,8 @@
       }),
     })
     .then(function (response) {
-      if (!response.ok) {
-        return response.json().then(function (body) {
-          throw new Error(body.error || "Server error: " + response.status);
-        });
-      }
-      return response.json();
-    })
+      return readPasskeyBeginResponse(response, "", "", passkeySignInUnavailable);
+    }, passkeyBeginUnreachable(passkeySignInUnavailable))
     .then((credentialRequestOptions) => {
       credentialRequestOptions.publicKey.challenge = bufferDecode(credentialRequestOptions.publicKey.challenge);
       credentialRequestOptions.publicKey.allowCredentials.forEach(function (listItem) {
@@ -220,28 +183,17 @@
           },
         }),
       });
-
-    })
-    .catch((error) => {
-      webAuthnError.value = String(error);
-      if (error instanceof DOMException) {
-        isCredentialError = true;
-      }
-    })
-    .finally(() => {
-      if (webAuthnError.value.startsWith("NotAllowedError:") || webAuthnError.value.startsWith("AbortError:")) {
-        webAuthnError.value = '';
-      } else if (isCredentialError) {
-        showWebAuthnError("Passkey authentication failed. Try a different method or contact your administrator.");
-        webAuthnError.value = '';
-      } else {
-        document.querySelector('form').submit();
-      }
     });
+
+    return settlePasskeyCeremony(
+      ceremony,
+      document.querySelector("#hidden-text-field-webauthn-error"),
+      document.querySelector("#webauthn-error"),
+      passkeySignInNotCompleted
+    );
   }
 
   function usernamelessWebAuthnLogin() {
-    var webAuthnError = document.querySelector("#hidden-text-field-webauthn-error");
     var server_id = (new URL(document.location)).searchParams.get("server_id");
     var login_id = (new URL(document.location)).searchParams.get("login_id");
     var login_state = (new URL(document.location)).searchParams.get("login_state");
@@ -253,23 +205,15 @@
       params.login_state = login_state;
     }
 
-    webAuthnError.value = '';
-
-    var isCredentialError = false;
     var rpId;
     var credentialId;
 
-    fetch(window.location.pathname + "/usernameless-webauthn/options?" + new URLSearchParams(params), {
+    var ceremony = fetch(window.location.pathname + "/usernameless-webauthn/options?" + new URLSearchParams(params), {
       method: "POST",
     })
     .then(function (response) {
-      if (!response.ok) {
-        return response.json().then(function (body) {
-          throw new Error(body.error || "Server error: " + response.status);
-        });
-      }
-      return response.json();
-    })
+      return readPasskeyBeginResponse(response, "", "", passkeySignInUnavailable);
+    }, passkeyBeginUnreachable(passkeySignInUnavailable))
     .then((credentialRequestOptions) => {
       rpId = credentialRequestOptions.publicKey.rpId || window.location.hostname;
       credentialRequestOptions.publicKey.challenge = bufferDecode(credentialRequestOptions.publicKey.challenge);
@@ -309,26 +253,20 @@
     .then((response) => {
       // During a mixed-version rollout utils.js can come from an older pod that has no passkey signal helpers.
       if (typeof signalAcceptedPasskeys !== "function" || typeof signalUnknownPasskey !== "function") {
-        return;
+        return response;
       }
-      return response.ok ? signalAcceptedPasskeys(response, rpId) : signalUnknownPasskey(response, rpId, credentialId);
-    })
-    .catch((error) => {
-      webAuthnError.value = String(error);
-      if (error instanceof DOMException) {
-        isCredentialError = true;
-      }
-    })
-    .finally(() => {
-      if (webAuthnError.value.startsWith("NotAllowedError:") || webAuthnError.value.startsWith("AbortError:")) {
-        webAuthnError.value = '';
-      } else if (isCredentialError) {
-        showWebAuthnError("Passkey authentication failed. Try a different method or contact your administrator.");
-        webAuthnError.value = '';
-      } else {
-        document.querySelector('form').submit();
-      }
+      var signal = response.ok ? signalAcceptedPasskeys(response, rpId) : signalUnknownPasskey(response, rpId, credentialId);
+      return signal.then(function () {
+        return response;
+      });
     });
+
+    return settlePasskeyCeremony(
+      ceremony,
+      document.querySelector("#hidden-text-field-webauthn-error"),
+      document.querySelector("#webauthn-error"),
+      passkeySignInNotCompleted
+    );
   }
 
   function bufferEncode(value) {
