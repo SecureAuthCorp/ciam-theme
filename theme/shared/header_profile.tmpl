@@ -8,7 +8,7 @@
     }
 
     .profile_button {
-        color: var(--mdc-theme-primary, #0E1628);
+        color: {{ readableTextOn (default "#06223b" .Config.Styling.Colors.Header) }};
         display: flex;
         align-items: center;
         font-size: 14px;
@@ -20,7 +20,7 @@
         width: 32px;
         height: 32px;
         border-radius: 50%;
-        border: 1px solid var(--mdc-theme-primary, #0E1628);
+        border: 1px solid currentColor;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -45,7 +45,6 @@
         height: 20px;
         margin-right: 8px;
         font-size: 20px;
-        color: #555454;
     }
 
     .dropdown-menu {
