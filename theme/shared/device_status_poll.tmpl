@@ -6,6 +6,7 @@
       var LOGIN_ID = "{{ .LoginID }}";
       var LOGIN_STATE = "{{ .LoginState }}";
       var PAIRING_REFERENCE = "{{ .PairingReference }}";
+      var ACTIVATION_PAIRING_REFERENCE = "{{ .ActivationPairingReference }}";
       var INTERVAL_MS = 15000;
       var STREAM_GRACE_MS = 5000;
       var POLL_TIMEOUT_MS = 10000;
@@ -53,6 +54,10 @@
 
         if (PAIRING_REFERENCE) {
           params.set("pairing_reference", PAIRING_REFERENCE);
+        }
+
+        if (ACTIVATION_PAIRING_REFERENCE) {
+          params.set("activation_pairing_reference", ACTIVATION_PAIRING_REFERENCE);
         }
 
         var query = params.toString();
