@@ -1,0 +1,10 @@
+{{ template "base_email" . }}
+
+{{ define "content" }}
+
+<div class="heading2">{{ T "emails.device_pairing_code.heading" }}</div>
+<div class="code-container">{{ .Data.Code }}</div>
+<div class="main-text">{{ T "emails.device_pairing_code.expires" (dict "Time" (dateInZone "2006-01-02 15:04 MST" .Data.ExpiresAt "UTC")) }}</div>
+<div class="main-text">{{ T "emails.device_pairing_code.not_you" }}</div>
+
+{{ end }}

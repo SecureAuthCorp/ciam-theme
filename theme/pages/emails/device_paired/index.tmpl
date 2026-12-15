@@ -1,0 +1,14 @@
+{{ template "base_email" . }}
+
+{{ define "content" }}
+
+<div class="heading2">{{ T "emails.device_paired.heading" }}</div>
+{{ if .Data.DeviceType }}<div class="main-text">{{ T "emails.device_paired.body" (dict "DeviceType" .Data.DeviceType) }}</div>{{ end }}
+{{ if .Data.OS }}<div class="main-text">{{ T "emails.device_notice.device" (dict "OS" .Data.OS "OSVersion" .Data.OSVersion) }}</div>{{ end }}
+{{ if .Data.AppName }}<div class="main-text">{{ T "emails.device_notice.app" (dict "AppName" .Data.AppName "AppVersion" .Data.AppVersion) }}</div>{{ end }}
+<div class="main-text">{{ T "emails.device_notice.time" (dict "Time" (dateInZone "2006-01-02 15:04 MST" .Data.OccurredAt "UTC")) }}</div>
+{{ if .Data.IP }}<div class="main-text">{{ T "emails.device_notice.ip" (dict "IP" .Data.IP) }}</div>{{ end }}
+{{ if .Data.Location }}<div class="main-text">{{ T "emails.device_notice.location" (dict "Location" .Data.Location) }}</div>{{ end }}
+<div class="main-text">{{ T "emails.device_notice.not_you" }}</div>
+
+{{ end }}

@@ -1,0 +1,15 @@
+{{ template "base_email" . }}
+
+{{ define "content" }}
+
+<div class="heading2">{{ T "emails.device_pairing_invitation.heading" }}</div>
+<div class="main-text">{{ T "emails.device_pairing_invitation.scan" }}</div>
+<div class="main-text"><img src="{{ .Data.QRImageSrc }}" alt="{{ T "emails.device_pairing_invitation.qr_alt" }}" width="200" height="200"></div>
+<div class="main-text">{{ T "emails.device_pairing_invitation.on_phone" }}</div>
+<div class="link-container">
+	<a href="{{ .Data.PairLink }}" rel="noopener noreferrer">{{ T "emails.device_pairing_invitation.button" }}</a>
+</div>
+<div class="main-text">{{ T "emails.device_pairing_invitation.expires" (dict "Time" (dateInZone "2006-01-02 15:04 MST" .Data.ExpiresAt "UTC")) }}</div>
+<div class="main-text">{{ T "emails.device_pairing_invitation.not_you" }}</div>
+
+{{ end }}
