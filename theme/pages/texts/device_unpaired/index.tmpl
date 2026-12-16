@@ -1,0 +1,1 @@
+{{- $time := dateInZone "2006-01-02 15:04 MST" .Data.OccurredAt "UTC" -}}{{- if .Data.DeviceType -}}{{ T "texts.device_unpaired.message" (dict "DeviceType" .Data.DeviceType "Time" $time) }}{{- else -}}{{ T "texts.device_unpaired.message_unnamed" (dict "Time" $time) }}{{- end -}}
