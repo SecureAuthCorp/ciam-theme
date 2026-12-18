@@ -1,0 +1,20 @@
+{{ template "base_email" . }}
+
+{{ define "content" }}
+{{ $value := or .Data.Address .Data.Identifier }}
+{{ $type := or .Data.AddressType .Data.IdentifierType }}
+{{ if and (not $value) $type }}{{ $value = T (printf "emails.security_notification.type.%s" $type) }}{{ end }}
+{{ $method := T (printf "emails.security_notification.method.%s" .Data.CredentialType) }}
+{{ $time := .Data.OccurredAt.UTC.Format "2006-01-02 15:04 MST" }}
+
+<div class="heading2">{{ if eq .Data.Event "password_changed" }}{{ T "emails.security_notification.password_changed.heading" }}{{ else if eq .Data.Event "method_added" }}{{ T "emails.security_notification.method_added.heading" }}{{ else if eq .Data.Event "authenticator_app_reset" }}{{ T "emails.security_notification.authenticator_app_reset.heading" }}{{ else if eq .Data.Event "device_added" }}{{ T "emails.security_notification.device_added.heading" }}{{ else if eq .Data.Event "method_removed" }}{{ T "emails.security_notification.method_removed.heading" }}{{ else if eq .Data.Event "address_added" }}{{ T "emails.security_notification.address_added.heading" }}{{ else if eq .Data.Event "address_removed" }}{{ T "emails.security_notification.address_removed.heading" }}{{ else if eq .Data.Event "address_settings_changed" }}{{ T "emails.security_notification.address_settings_changed.heading" }}{{ else if eq .Data.Event "identifier_added" }}{{ T "emails.security_notification.identifier_added.heading" }}{{ else if eq .Data.Event "identifier_removed" }}{{ T "emails.security_notification.identifier_removed.heading" }}{{ end }}</div>
+<div class="main-text">{{ if eq .Data.Event "password_changed" }}{{ T "emails.security_notification.password_changed.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "method_added" }}{{ T "emails.security_notification.method_added.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "authenticator_app_reset" }}{{ T "emails.security_notification.authenticator_app_reset.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "device_added" }}{{ T "emails.security_notification.device_added.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "method_removed" }}{{ T "emails.security_notification.method_removed.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "address_added" }}{{ T "emails.security_notification.address_added.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "address_removed" }}{{ T "emails.security_notification.address_removed.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "address_settings_changed" }}{{ T "emails.security_notification.address_settings_changed.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "identifier_added" }}{{ T "emails.security_notification.identifier_added.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ else if eq .Data.Event "identifier_removed" }}{{ T "emails.security_notification.identifier_removed.body" (dict "Method" $method "Value" $value "Time" $time) }}{{ end }}</div>
+{{ range .Data.Changes }}
+<div class="main-text">{{ if eq . "verified" }}{{ T "emails.security_notification.address_change.verified" }}{{ else if eq . "unverified" }}{{ T "emails.security_notification.address_change.unverified" }}{{ else if eq . "activated" }}{{ T "emails.security_notification.address_change.activated" }}{{ else if eq . "deactivated" }}{{ T "emails.security_notification.address_change.deactivated" }}{{ else if eq . "2fa_enabled" }}{{ T "emails.security_notification.address_change.2fa_enabled" }}{{ else if eq . "2fa_disabled" }}{{ T "emails.security_notification.address_change.2fa_disabled" }}{{ end }}</div>
+{{ end }}
+{{ if .Data.ByAdmin }}
+<div class="main-text">{{ T "emails.security_notification.by_admin" }}</div>
+{{ end }}
+<div class="main-text">{{ T "emails.security_notification.repudiate" (dict "Contact" (T "emails.security_notification.contact")) }}</div>
+
+{{ end }}
