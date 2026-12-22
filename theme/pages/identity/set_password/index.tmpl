@@ -53,7 +53,7 @@
 
         </div>
 
-        {{ if not .Data.Code }}
+        {{ if not (or .Data.Code .Data.AddressProvedInLogin) }}
           <div class="form-field extra-top-margin otp-container" id="otp-container">
             <label for="text-field-otp-input">
               <span id="otp-label">{{ T "identity.set_password.provide_verification_code" }}</span>
