@@ -8,7 +8,7 @@
     {{ template "header" .Config }}
   </div>
 
-  <div class="card">
+  <div class="card" id="main-content">
       <h3 class="header">{{ T "authorization.securebrowser.current_browser_is_not_secure" }}</h3>
 
       {{ if .Data.Client.ApplicationURL }}
