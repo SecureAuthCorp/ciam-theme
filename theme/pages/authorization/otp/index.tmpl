@@ -75,6 +75,12 @@
           {{ else if not .Data.Methods }}
             {{ T "authorization.otp.index.cannot_authenticate" }}
           {{ else }}
+            {{ if .Data.Message }}
+              <div class="otp-verify-error">
+                <i class="material-icons" tabindex="-1">error_outline</i>
+                <span>{{ .Data.Message }}</span>
+              </div>
+            {{ end }}
             {{ template "otp_select" . }}
           {{ end }}
         </div>
